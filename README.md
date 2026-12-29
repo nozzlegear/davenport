@@ -89,6 +89,32 @@ import Client from 'davenport';
 const client = new Client(DB_URL, 'my-foo-database');
 ```
 
+## Merging partial documents
+
+Use `merge(id, changes)` to update an existing document without fetching it first or supplying a revision.
+Install the [CouchDB update function](https://docs.couchdb.org/en/stable/ddocs/ddocs.html#update-functions) once with an account that can write design documents:
+
+```js
+import { configureDatabase, mergeDesignDoc } from 'davenport';
+
+const client = await configureDatabase(DB_URL, {
+  name: 'my-foo-database',
+  designDocs: [mergeDesignDoc],
+});
+
+const { id } = await client.post({ foo: 1, bar: 2 });
+const updated = await client.merge(id, { foo: 3 });
+// updated.foo is 3 and updated.bar is still 2.
+```
+
+Any client for that database can now call `merge`. It checks `_design/davenport` for the installed handler before
+sending only the supplied fields. Each field replaces the entire previous value, including nested objects and arrays.
+Missing documents return a 404 error. Fields starting with `_`, including `_id` and `_rev`, are reserved.
+
+The returned document includes the new `_rev` when the client can read CouchDB's `X-Couch-Update-NewRev` response header.
+For cross-origin browser requests, expose that header through CORS. Otherwise Davenport omits `_rev` to avoid returning
+the previous revision.
+
 ## Typescript declarations
 
 Using TypeScript? The TypeScript compiler will automatically pull in Davenport definitions for you when you install Davenport, **as long as you're using TypeScript 2+**.

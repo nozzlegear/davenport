@@ -6,6 +6,7 @@ import type {
   CouchResponse,
   CreateDatabaseResponse,
   DbInfo,
+  DesignDoc,
   DocSelector,
   FindOptions,
   ListOptions,
@@ -18,6 +19,7 @@ import type {
 } from './types.d.ts';
 import { isOkay, warn } from './utils.ts';
 import { DavenportError } from './error.ts';
+import { mergeDesignDoc } from './merge.ts';
 
 /**
  * A client for interacting with a CouchDB instance. Use this when you don't want or need to use the `configureClient` function to create a database and set up design docs or indexes.
@@ -252,6 +254,44 @@ export class Client<T extends CouchDoc> {
       id: body.id,
       rev: body.rev,
     };
+  }
+
+  /**
+   * Replaces the supplied top-level fields on an existing document using CouchDB's merge update handler.
+   * Install mergeDesignDoc with configureDatabase before calling this method.
+   */
+  public async merge(id: string, changes: Partial<Omit<T, keyof CouchDoc>>): Promise<T> {
+    if (!id || id === '.' || id === '..' || id.startsWith('_')) {
+      throw new Error('Expected a regular document id for Davenport.merge.');
+    }
+
+    const designUrl = `${this.databaseUrl}_design/${mergeDesignDoc.name}`;
+    const designResponse = await this.request(designUrl, { method: 'GET' });
+    const setupMessage = 'Configure the database with mergeDesignDoc before calling Davenport.merge.';
+
+    if (designResponse.status === 404) {
+      throw new DavenportError(setupMessage, designResponse, await designResponse.text());
+    }
+
+    const design: DesignDoc = await this.checkErrorAndGetBody(designResponse);
+    if (design.updates?.merge !== mergeDesignDoc.updates.merge) {
+      throw new Error(setupMessage);
+    }
+
+    const response = await this.request(`${designUrl}/_update/merge/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: changes,
+    });
+    const doc: T & { _revisions?: unknown } = await this.checkErrorAndGetBody(response);
+    // The handler sees the previous revision and its history, before CouchDB assigns the new revision.
+    delete doc._revisions;
+    const rev = response.headers.get('X-Couch-Update-NewRev');
+    if (rev) {
+      doc._rev = rev;
+    } else {
+      delete doc._rev;
+    }
+    return doc;
   }
 
   /**

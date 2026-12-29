@@ -106,6 +106,13 @@ export async function configureDatabase<DocType extends CouchDoc>(
           }
         });
 
+        for (const [name, handler] of Object.entries(designDoc.updates ?? {})) {
+          if (docFromDatabase.updates?.[name] !== handler) {
+            docFromDatabase.updates = { ...docFromDatabase.updates, [name]: handler };
+            shouldUpdate = true;
+          }
+        }
+
         if (shouldUpdate) {
           warn(
             options,
