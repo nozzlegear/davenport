@@ -143,12 +143,14 @@ export interface CouchDBView {
 
 export interface DesignDoc extends CouchDoc {
   views: { [name: string]: CouchDBView };
+  updates?: Record<string, string>;
   language: 'javascript';
 }
 
 export interface DesignDocConfiguration {
   name: string;
   views: ({ name: string } & CouchDBView)[];
+  updates?: Record<string, string>;
 }
 
 export interface DatabaseConfiguration<T> {

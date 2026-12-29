@@ -8,6 +8,7 @@ import Client, {
   CouchDoc,
   DesignDocConfiguration,
   isDavenportError,
+  mergeDesignDoc,
   BulkDocumentError,
   ViewRow,
   ViewRowWithDoc,
@@ -275,6 +276,22 @@ describe('Davenport', () => {
     expect(result.bar).toBe(4);
     expect(result.foo).toBe(3);
     expect(result.hello).toBe('world');
+  });
+
+  it('Davenport.merge updates only the supplied fields and returns the new revision', async () => {
+    const client = await configureDatabase<TestObject>(
+      DB_URL,
+      { name: DB_NAME, designDocs: [mergeDesignDoc] },
+      OPTIONS,
+    );
+    const created = await client.post({ bar: 5, foo: 4, hello: 'world' });
+    const result = await client.merge(created.id, { foo: 0 });
+
+    expect(result).toMatchObject({ _id: created.id, foo: 0, bar: 5, hello: 'world' });
+    expect(result._rev).not.toBe(created.rev);
+    expect(result).toEqual(await client.get(created.id));
+    await expect(client.merge('missing-item', { foo: 1 })).rejects.toMatchObject({ status: 404 });
+    expect(await client.exists('missing-item')).toBe(false);
   });
 
   it('Davenport.listWithDocs', async () => {
